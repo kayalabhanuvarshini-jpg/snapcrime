@@ -40,10 +40,14 @@ const complaintSchema =
     assignedTo: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User"
+    },
+
+    assignedOfficer: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Officer"
     }
 
-  },
-  {
+  }, {
     timestamps: true
   });
 

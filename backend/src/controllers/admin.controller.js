@@ -4,10 +4,13 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import Complaint from "../models/Complaint.js";
 import Officer from "../models/Officer.js";
+
 /* ================= ADMIN LOGIN ================= */
 
 export const adminLogin = async (req, res) => {
+
   try {
+
     const { email, password } = req.body;
 
     // CHECK ADMIN EXISTS
@@ -27,7 +30,10 @@ export const adminLogin = async (req, res) => {
     }
 
     // CHECK PASSWORD
-    const isMatch = await bcrypt.compare(password, admin.password);
+    const isMatch = await bcrypt.compare(
+      password,
+      admin.password
+    );
 
     if (!isMatch) {
       return res.status(400).json({
@@ -54,50 +60,83 @@ export const adminLogin = async (req, res) => {
         role: admin.role,
       },
     });
+
   } catch (error) {
+
     console.log(error);
-    res.status(500).json({ message: "Server Error" });
+
+    res.status(500).json({
+      message: "Server Error"
+    });
+
   }
 };
+
 
 /* ================= GET ALL USERS ================= */
 
 export const getAllUsers = async (req, res) => {
+
   try {
-    const users = await User.find({ role: "user" }).select("-password");
+
+    const users = await User.find({
+      role: "user"
+    }).select("-password");
 
     res.status(200).json(users);
+
   } catch (error) {
+
     console.log(error);
-    res.status(500).json({ message: "Server Error" });
+
+    res.status(500).json({
+      message: "Server Error"
+    });
+
   }
 };
+
 
 /* ================= DELETE USER ================= */
 
 export const deleteUser = async (req, res) => {
+
   try {
-    const user = await User.findByIdAndDelete(req.params.id);
+
+    const user = await User.findByIdAndDelete(
+      req.params.id
+    );
 
     if (!user) {
+
       return res.status(404).json({
         message: "User not found",
       });
+
     }
 
     res.status(200).json({
       message: "User deleted successfully",
     });
+
   } catch (error) {
+
     console.log(error);
-    res.status(500).json({ message: "Server Error" });
+
+    res.status(500).json({
+      message: "Server Error"
+    });
+
   }
 };
+
 
 /* ================= BLOCK USER ================= */
 
 export const blockUser = async (req, res) => {
+
   try {
+
     const user = await User.findByIdAndUpdate(
       req.params.id,
       { status: "Blocked" },
@@ -105,25 +144,36 @@ export const blockUser = async (req, res) => {
     ).select("-password");
 
     if (!user) {
+
       return res.status(404).json({
         message: "User not found",
       });
+
     }
 
     res.status(200).json({
       message: "User blocked successfully",
       user,
     });
+
   } catch (error) {
+
     console.log(error);
-    res.status(500).json({ message: "Server Error" });
+
+    res.status(500).json({
+      message: "Server Error"
+    });
+
   }
 };
+
 
 /* ================= UNBLOCK USER ================= */
 
 export const unblockUser = async (req, res) => {
+
   try {
+
     const user = await User.findByIdAndUpdate(
       req.params.id,
       { status: "Active" },
@@ -131,70 +181,169 @@ export const unblockUser = async (req, res) => {
     ).select("-password");
 
     if (!user) {
+
       return res.status(404).json({
         message: "User not found",
       });
+
     }
 
     res.status(200).json({
       message: "User unblocked successfully",
       user,
     });
+
   } catch (error) {
+
     console.log(error);
-    res.status(500).json({ message: "Server Error" });
+
+    res.status(500).json({
+      message: "Server Error"
+    });
+
   }
 };
+
 
 /* ================= GET ALL COMPLAINTS ================= */
 
 export const getAllComplaints = async (req, res) => {
+
   try {
+
     const complaints = await Complaint.find()
+
       .populate("user", "name email")
+
+      .populate(
+        "assignedOfficer",
+        "name email"
+      )
+
       .sort({ createdAt: -1 });
 
     res.status(200).json(complaints);
+
   } catch (error) {
+
     console.log(error);
-    res.status(500).json({ message: "Server Error" });
+
+    res.status(500).json({
+      message: "Server Error"
+    });
+
   }
 };
+
 
 /* ================= UPDATE COMPLAINT STATUS ================= */
 
 export const updateComplaintStatus = async (req, res) => {
+
   try {
+
     const { status } = req.body;
 
-    const complaint = await Complaint.findByIdAndUpdate(
-      req.params.id,
-      { status },
-      { new: true }
-    );
+    const complaint =
+      await Complaint.findByIdAndUpdate(
+        req.params.id,
+        { status },
+        { new: true }
+      );
 
     if (!complaint) {
+
       return res.status(404).json({
         message: "Complaint not found",
       });
+
     }
 
     res.status(200).json({
       message: "Status updated successfully",
       complaint,
     });
+
   } catch (error) {
+
     console.log(error);
-    res.status(500).json({ message: "Server Error" });
+
+    res.status(500).json({
+      message: "Server Error"
+    });
+
   }
 };
 
+
+/* ================= ASSIGN OFFICER ================= */
+
+export const assignOfficerToComplaint =
+  async (req, res) => {
+
+    try {
+
+      const { officerId } = req.body;
+
+      const complaint =
+        await Complaint.findByIdAndUpdate(
+          req.params.id,
+          {
+            assignedOfficer: officerId
+          },
+          { new: true }
+        )
+
+        .populate("user", "name email")
+
+        .populate(
+          "assignedOfficer",
+          "name email"
+        );
+
+      if (!complaint) {
+
+        return res.status(404).json({
+          message: "Complaint not found",
+        });
+
+      }
+
+      res.status(200).json({
+        message:
+          "Officer assigned successfully",
+        complaint,
+      });
+
+    } catch (error) {
+
+      console.log(error);
+
+      res.status(500).json({
+        message: "Server Error"
+      });
+
+    }
+  };
+
+
+/* ================= GET ALL OFFICERS ================= */
+
 export const getAllOfficers = async (req, res) => {
+
   try {
+
     const officers = await Officer.find();
 
-    res.json(officers);
+    res.status(200).json(officers);
+
   } catch (error) {
-    res.status(500).json({ message: error.message });
+
+    console.log(error);
+
+    res.status(500).json({
+      message: error.message
+    });
+
   }
 };

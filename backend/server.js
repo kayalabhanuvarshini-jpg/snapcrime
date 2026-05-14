@@ -24,12 +24,18 @@ app.use("/uploads", express.static("uploads"));
 /* ───────────────── FILE UPLOAD ───────────────── */
 
 const storage = multer.diskStorage({
+
   destination: (req, file, cb) => {
     cb(null, "uploads/");
   },
+
   filename: (req, file, cb) => {
-    cb(null, Date.now() + path.extname(file.originalname));
+    cb(
+      null,
+      Date.now() + path.extname(file.originalname)
+    );
   },
+
 });
 
 const upload = multer({ storage });
@@ -39,181 +45,336 @@ const upload = multer({ storage });
 let db;
 
 const connectDB = async () => {
+
   try {
-    const client = new MongoClient(process.env.MONGO_DB_URI);
+
+    const client = new MongoClient(
+      process.env.MONGO_DB_URI
+    );
+
     await client.connect();
+
     db = client.db("civicapp");
+
     console.log("✅ MongoDB Connected");
+
   } catch (err) {
+
     console.log(err);
+
     process.exit(1);
+
   }
 };
 
 /* ───────────────── AUTH MIDDLEWARE ───────────────── */
 
 const protect = (req, res, next) => {
-  const authHeader = req.headers.authorization;
 
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return res.status(401).json({ msg: "No token. Access denied." });
+  const authHeader =
+    req.headers.authorization;
+
+  if (
+    !authHeader ||
+    !authHeader.startsWith("Bearer ")
+  ) {
+
+    return res.status(401).json({
+      msg: "No token. Access denied."
+    });
+
   }
 
   try {
+
     const decoded = jwt.verify(
       authHeader.split(" ")[1],
       process.env.JWT_SECRET || "secret123"
     );
 
     req.user = decoded;
+
     next();
+
   } catch {
-    res.status(401).json({ msg: "Invalid or expired token." });
+
+    res.status(401).json({
+      msg: "Invalid or expired token."
+    });
+
   }
 };
 
 /* ───────────────── ADMIN MIDDLEWARE ───────────────── */
 
 const verifyAdmin = (req, res, next) => {
+
   if (req.user?.role !== "admin") {
-    return res.status(403).json({ msg: "Admins only." });
+
+    return res.status(403).json({
+      msg: "Admins only."
+    });
+
   }
+
   next();
 };
 
 /* ───────────────── REGISTER ───────────────── */
 
 app.post("/api/auth/register", async (req, res) => {
+
   try {
+
     const {
       name,
       email,
       phone,
       password,
       confirmPassword,
-      agree,
       role,
-      adminCode,
     } = req.body;
 
-    if (!name || !email || !password || !confirmPassword) {
-      return res.status(400).json({ msg: "All required fields must be filled" });
+    if (
+      !name ||
+      !email ||
+      !password ||
+      !confirmPassword
+    ) {
+
+      return res.status(400).json({
+        msg: "All required fields must be filled"
+      });
+
     }
 
     if (password !== confirmPassword) {
-      return res.status(400).json({ msg: "Passwords do not match" });
+
+      return res.status(400).json({
+        msg: "Passwords do not match"
+      });
+
     }
 
     const users = db.collection("users");
 
-    const existing = await users.findOne({
-      email: email.toLowerCase(),
-    });
+    const existing =
+      await users.findOne({
+        email: email.toLowerCase(),
+      });
 
     if (existing) {
-      return res.status(400).json({ msg: "Email already registered" });
+
+      return res.status(400).json({
+        msg: "Email already registered"
+      });
+
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword =
+      await bcrypt.hash(password, 10);
 
-    const requestedRole = role === "admin" ? "admin" : "user";
+    const requestedRole =
+      role === "admin"
+        ? "admin"
+        : "user";
 
-    const result = await users.insertOne({
-      name,
-      email: email.toLowerCase(),
-      phone: phone || "",
-      password: hashedPassword,
-      role: requestedRole,
-      status: "Active",
-      createdAt: new Date(),
-    });
+    const result =
+      await users.insertOne({
+
+        name,
+
+        email: email.toLowerCase(),
+
+        phone: phone || "",
+
+        password: hashedPassword,
+
+        role: requestedRole,
+
+        status: "Active",
+
+        createdAt: new Date(),
+
+      });
 
     res.status(201).json({
+
       msg: "Account created successfully",
+
       user: {
+
         id: result.insertedId,
+
         name,
+
         email: email.toLowerCase(),
+
         role: requestedRole,
+
       },
+
     });
+
   } catch (err) {
+
     console.log(err);
-    res.status(500).json({ msg: "Server Error" });
+
+    res.status(500).json({
+      msg: "Server Error"
+    });
+
   }
 });
 
 /* ───────────────── LOGIN ───────────────── */
 
 app.post("/api/auth/login", async (req, res) => {
+
   try {
-    const { email, password, role } = req.body;
 
-    const users = db.collection("users");
+    const {
+      email,
+      password,
+      role
+    } = req.body;
 
-    const user = await users.findOne({
-      email: email.toLowerCase(),
-    });
+    const users =
+      db.collection("users");
+
+    const user =
+      await users.findOne({
+        email: email.toLowerCase(),
+      });
 
     if (!user) {
-      return res.status(401).json({ msg: "Invalid email or password" });
+
+      return res.status(401).json({
+        msg: "Invalid email or password"
+      });
+
     }
 
-    // 🔥 BLOCK CHECK
     if (user.status === "Blocked") {
-      return res.status(403).json({ msg: "Account is blocked by admin" });
+
+      return res.status(403).json({
+        msg: "Account is blocked by admin"
+      });
+
     }
 
-    const requestedRole = role === "admin" ? "admin" : "user";
+    const requestedRole =
+      role === "admin"
+        ? "admin"
+        : "user";
 
     if (user.role !== requestedRole) {
-      return res.status(403).json({ msg: `No ${requestedRole} account found` });
+
+      return res.status(403).json({
+        msg:
+          `No ${requestedRole} account found`
+      });
+
     }
 
-    const isMatch = await bcrypt.compare(password, user.password);
+    const isMatch =
+      await bcrypt.compare(
+        password,
+        user.password
+      );
 
     if (!isMatch) {
-      return res.status(401).json({ msg: "Invalid email or password" });
+
+      return res.status(401).json({
+        msg: "Invalid email or password"
+      });
+
     }
 
     const token = jwt.sign(
-      { id: user._id.toString(), role: user.role },
-      process.env.JWT_SECRET || "secret123",
-      { expiresIn: "7d" }
+
+      {
+        id: user._id.toString(),
+        role: user.role
+      },
+
+      process.env.JWT_SECRET ||
+      "secret123",
+
+      {
+        expiresIn: "7d"
+      }
+
     );
 
     res.status(200).json({
+
       msg: "Login successful",
+
       token,
+
       user: {
+
         id: user._id,
+
         name: user.name,
+
         email: user.email,
+
         role: user.role,
+
       },
+
     });
+
   } catch (err) {
+
     console.log(err);
-    res.status(500).json({ msg: "Server Error" });
+
+    res.status(500).json({
+      msg: "Server Error"
+    });
+
   }
 });
 
 /* ───────────────── GET USER ───────────────── */
 
-app.get("/api/auth/me", protect, async (req, res) => {
-  try {
-    const users = db.collection("users");
+app.get(
+  "/api/auth/me",
+  protect,
+  async (req, res) => {
 
-    const user = await users.findOne(
-      { _id: new ObjectId(req.user.id) },
-      { projection: { password: 0 } }
-    );
+    try {
 
-    res.status(200).json(user);
-  } catch (err) {
-    res.status(500).json({ msg: err.message });
+      const users =
+        db.collection("users");
+
+      const user =
+        await users.findOne(
+          {
+            _id: new ObjectId(
+              req.user.id
+            )
+          },
+          {
+            projection: {
+              password: 0
+            }
+          }
+        );
+
+      res.status(200).json(user);
+
+    } catch (err) {
+
+      res.status(500).json({
+        msg: err.message
+      });
+
+    }
   }
-});
+);
 
 /* ───────────────── BLOCK USER ───────────────── */
 
@@ -222,111 +383,308 @@ app.put(
   protect,
   verifyAdmin,
   async (req, res) => {
+
     try {
-      const users = db.collection("users");
+
+      const users =
+        db.collection("users");
 
       await users.updateOne(
-        { _id: new ObjectId(req.params.id) },
-        { $set: { status: "Blocked" } }
+
+        {
+          _id: new ObjectId(
+            req.params.id
+          )
+        },
+
+        {
+          $set: {
+            status: "Blocked"
+          }
+        }
+
       );
 
-      res.status(200).json({ msg: "User blocked successfully" });
+      res.status(200).json({
+        msg:
+          "User blocked successfully"
+      });
+
     } catch (err) {
+
       console.log(err);
-      res.status(500).json({ msg: "Server Error" });
+
+      res.status(500).json({
+        msg: "Server Error"
+      });
+
     }
   }
 );
 
 /* ───────────────── UNBLOCK USER ───────────────── */
+
 app.put(
   "/api/admin/users/unblock/:id",
   protect,
   verifyAdmin,
   async (req, res) => {
+
     try {
-      const users = db.collection("users");
+
+      const users =
+        db.collection("users");
 
       await users.updateOne(
-        { _id: new ObjectId(req.params.id) },
-        { $set: { status: "Active" } }
+
+        {
+          _id: new ObjectId(
+            req.params.id
+          )
+        },
+
+        {
+          $set: {
+            status: "Active"
+          }
+        }
+
       );
 
-      res.status(200).json({ msg: "User unblocked successfully" });
+      res.status(200).json({
+        msg:
+          "User unblocked successfully"
+      });
+
     } catch (err) {
+
       console.log(err);
-      res.status(500).json({ msg: "Server Error" });
+
+      res.status(500).json({
+        msg: "Server Error"
+      });
+
     }
   }
 );
 
-/* ───────────────── COMPLAINT SYSTEM ───────────────── */
+/* ───────────────── CREATE COMPLAINT ───────────────── */
 
-app.post("/api/complaints", protect, upload.single("image"), async (req, res) => {
-  try {
-    const complaints = db.collection("complaints");
+app.post(
+  "/api/complaints",
+  protect,
+  upload.single("image"),
+  async (req, res) => {
 
-    const imagePath = req.file ? `/uploads/${req.file.filename}` : "";
+    try {
 
-    const result = await complaints.insertOne({
-      userId: new ObjectId(req.user.id),
-      title: req.body.title,
-      description: req.body.description,
-      category: req.body.category || "Others",
-      location: req.body.location || "",
-      image: imagePath,
-      status: "Pending",
-      createdAt: new Date(),
-    });
+      const complaints =
+        db.collection("complaints");
 
-    res.status(201).json({
-      msg: "Complaint submitted",
-      id: result.insertedId,
-    });
-  } catch (err) {
-    res.status(500).json({ msg: err.message });
+      const imagePath =
+        req.file
+          ? `/uploads/${req.file.filename}`
+          : "";
+
+      const result =
+        await complaints.insertOne({
+
+          userId: new ObjectId(
+            req.user.id
+          ),
+
+          title: req.body.title,
+
+          description:
+            req.body.description,
+
+          category:
+            req.body.category ||
+            "Others",
+
+          location:
+            req.body.location || "",
+
+          image: imagePath,
+
+          status: "Pending",
+
+          officerId: null,
+
+          createdAt: new Date(),
+
+        });
+
+      res.status(201).json({
+
+        msg: "Complaint submitted",
+
+        id: result.insertedId,
+
+      });
+
+    } catch (err) {
+
+      res.status(500).json({
+        msg: err.message
+      });
+
+    }
   }
-});
+);
 
 /* ───────────────── MY COMPLAINTS ───────────────── */
 
-app.get("/api/complaints/my", protect, async (req, res) => {
-  const complaints = db.collection("complaints");
+app.get(
+  "/api/complaints/my",
+  protect,
+  async (req, res) => {
 
-  const data = await complaints
-    .find({ userId: new ObjectId(req.user.id) })
-    .sort({ createdAt: -1 })
-    .toArray();
+    try {
 
-  res.json(data);
-});
+      const complaints =
+        db.collection("complaints");
+
+      const officers =
+        db.collection("officers");
+
+      const data =
+        await complaints
+          .find({
+            userId:
+              new ObjectId(
+                req.user.id
+              )
+          })
+          .sort({
+            createdAt: -1
+          })
+          .toArray();
+
+      const result =
+        await Promise.all(
+
+          data.map(async (item) => {
+
+            let assignedOfficer = null;
+
+            if (item.officerId) {
+
+              assignedOfficer =
+                await officers.findOne({
+                  _id: item.officerId
+                });
+
+            }
+
+            return {
+
+              ...item,
+
+              assignedOfficer
+
+            };
+          })
+        );
+
+      res.json(result);
+
+    } catch (err) {
+
+      console.log(err);
+
+      res.status(500).json({
+        msg: "Server Error"
+      });
+
+    }
+  }
+);
 
 /* ───────────────── ADMIN ALL COMPLAINTS ───────────────── */
 
-app.get("/api/admin/complaints", protect, verifyAdmin, async (req, res) => {
-  const complaints = db.collection("complaints");
-  const users = db.collection("users");
+app.get(
+  "/api/admin/complaints",
+  protect,
+  verifyAdmin,
+  async (req, res) => {
 
-  const data = await complaints.find().toArray();
+    try {
 
-  const result = await Promise.all(
-    data.map(async (c) => {
-      const user = await users.findOne({ _id: c.userId });
+      const complaints =
+        db.collection("complaints");
 
-      return {
-        ...c,
-        user: {
-           _id: user?._id,
-          name: user?.name,
-          email: user?.email,
-           status: user?.status || "Active"
-        },
-      };
-    })
-  );
+      const users =
+        db.collection("users");
 
-  res.json(result);
-});
+      const officers =
+        db.collection("officers");
+
+      const data =
+        await complaints.find()
+          .sort({
+            createdAt: -1
+          })
+          .toArray();
+
+      const result =
+        await Promise.all(
+
+          data.map(async (c) => {
+
+            const user =
+              await users.findOne({
+                _id: c.userId
+              });
+
+            let assignedOfficer = null;
+
+            if (c.officerId) {
+
+              assignedOfficer =
+                await officers.findOne({
+                  _id: c.officerId
+                });
+
+            }
+
+            return {
+
+              ...c,
+
+              user: {
+
+                _id: user?._id,
+
+                name: user?.name,
+
+                email: user?.email,
+
+                status:
+                  user?.status ||
+                  "Active",
+
+              },
+
+              assignedOfficer,
+
+            };
+          })
+        );
+
+      res.json(result);
+
+    } catch (err) {
+
+      console.log(err);
+
+      res.status(500).json({
+        msg: "Server Error"
+      });
+
+    }
+  }
+);
 
 /* ───────────────── UPDATE STATUS ───────────────── */
 
@@ -335,98 +693,272 @@ app.put(
   protect,
   verifyAdmin,
   async (req, res) => {
-    const complaints = db.collection("complaints");
 
-    await complaints.updateOne(
-      { _id: new ObjectId(req.params.id) },
-      { $set: { status: req.body.status } }
-    );
+    try {
 
-    res.json({ msg: "Status updated" });
+      const complaints =
+        db.collection("complaints");
+
+      await complaints.updateOne(
+
+        {
+          _id: new ObjectId(
+            req.params.id
+          )
+        },
+
+        {
+          $set: {
+            status:
+              req.body.status
+          }
+        }
+
+      );
+
+      res.json({
+        msg: "Status updated"
+      });
+
+    } catch (err) {
+
+      console.log(err);
+
+      res.status(500).json({
+        msg: "Server Error"
+      });
+
+    }
   }
 );
+
 /* ───────────────── GET ALL OFFICERS ───────────────── */
+
 app.get(
   "/api/admin/officers",
   protect,
   verifyAdmin,
   async (req, res) => {
-    try {
-      const officers = db.collection("officers");
 
-      const data = await officers.find().toArray();
+    try {
+
+      const officers =
+        db.collection("officers");
+
+      const data =
+        await officers.find().toArray();
 
       res.json(data);
+
     } catch (err) {
+
       console.log(err);
-      res.status(500).json({ msg: "Server Error" });
+
+      res.status(500).json({
+        msg: "Server Error"
+      });
+
     }
   }
 );
-/* ─────────────── OFFICER LOGIN ─────────────── */
 
-app.post("/api/officer/login", async (req, res) => {
-  try {
-    const { email, password } = req.body;
+/* ───────────────── ASSIGN OFFICER ───────────────── */
 
-    const officers = db.collection("officers");
+app.put(
+  "/api/admin/assign-officer/:id",
+  protect,
+  verifyAdmin,
+  async (req, res) => {
 
-    const officer = await officers.findOne({ email });
+    try {
 
-    if (!officer) {
-      return res.status(401).json({ msg: "Invalid email or password" });
+      const complaints =
+        db.collection("complaints");
+
+      const officers =
+        db.collection("officers");
+
+      const officer =
+        await officers.findOne({
+          _id: new ObjectId(
+            req.body.officerId
+          )
+        });
+
+      await complaints.updateOne(
+
+        {
+          _id: new ObjectId(
+            req.params.id
+          )
+        },
+
+        {
+          $set: {
+            officerId:
+              new ObjectId(
+                req.body.officerId
+              )
+          }
+        }
+
+      );
+
+      const updatedComplaint =
+        await complaints.findOne({
+          _id: new ObjectId(
+            req.params.id
+          )
+        });
+
+      res.json({
+
+        msg:
+          "Officer assigned successfully",
+
+        complaint: {
+
+          ...updatedComplaint,
+
+          assignedOfficer: officer
+
+        }
+
+      });
+
+    } catch (err) {
+
+      console.log(err);
+
+      res.status(500).json({
+        msg: "Server Error"
+      });
+
     }
-
-    // ❗ Your DB has plain password, so direct compare (NOT SAFE)
-    if (password !== officer.password) {
-      return res.status(401).json({ msg: "Invalid email or password" });
-    }
-
-    const token = jwt.sign(
-      { id: officer._id.toString(), role: "officer" },
-      process.env.JWT_SECRET || "secret123",
-      { expiresIn: "7d" }
-    );
-
-    res.json({
-      msg: "Officer login successful",
-      token,
-      officer,
-    });
-  } catch (err) {
-    res.status(500).json({ msg: err.message });
   }
-});
+);
 
-app.put("/api/admin/assign/:id", protect, verifyAdmin, async (req, res) => {
-  const complaints = db.collection("complaints");
+/* ───────────────── OFFICER LOGIN ───────────────── */
 
-  await complaints.updateOne(
-    { _id: new ObjectId(req.params.id) },
-    { $set: { officerId: new ObjectId(req.body.officerId) } }
-  );
+app.post(
+  "/api/officer/login",
+  async (req, res) => {
 
-  res.json({ msg: "Officer assigned" });
-});
+    try {
 
-app.get("/api/officer/complaints", protect, async (req, res) => {
-  const complaints = db.collection("complaints");
+      const {
+        email,
+        password
+      } = req.body;
 
-  const data = await complaints
-    .find({ officerId: new ObjectId(req.user.id) })
-    .toArray();
+      const officers =
+        db.collection("officers");
 
-  res.json(data);
-});
+      const officer =
+        await officers.findOne({
+          email
+        });
+
+      if (!officer) {
+
+        return res.status(401).json({
+          msg:
+            "Invalid email or password"
+        });
+
+      }
+
+      if (
+        password !== officer.password
+      ) {
+
+        return res.status(401).json({
+          msg:
+            "Invalid email or password"
+        });
+
+      }
+
+      const token = jwt.sign(
+
+        {
+          id:
+            officer._id.toString(),
+
+          role: "officer"
+        },
+
+        process.env.JWT_SECRET ||
+        "secret123",
+
+        {
+          expiresIn: "7d"
+        }
+
+      );
+
+      res.json({
+
+        msg:
+          "Officer login successful",
+
+        token,
+
+        officer,
+
+      });
+
+    } catch (err) {
+
+      res.status(500).json({
+        msg: err.message
+      });
+
+    }
+  }
+);
+
+/* ───────────────── OFFICER COMPLAINTS ───────────────── */
+
+app.get(
+  "/api/officer/complaints",
+  protect,
+  async (req, res) => {
+
+    const complaints =
+      db.collection("complaints");
+
+    const data =
+      await complaints
+        .find({
+          officerId:
+            new ObjectId(
+              req.user.id
+            )
+        })
+        .toArray();
+
+    res.json(data);
+  }
+);
+
 /* ───────────────── SERVER ───────────────── */
 
-
 app.get("/", (req, res) => {
-  res.send("CivicSnap API running ✅");
+  res.send(
+    "Crimesnap API running ✅"
+  );
 });
 
 connectDB().then(() => {
-  app.listen(process.env.PORT || 3000, () => {
-    console.log("🚀 Server running");
-  });
+
+  app.listen(
+    process.env.PORT || 3000,
+    () => {
+      console.log(
+        "🚀 Server running"
+      );
+    }
+  );
+
 });
